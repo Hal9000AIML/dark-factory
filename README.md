@@ -49,9 +49,13 @@ The agent never sees `holdout/`. Not by convention — by the filesystem.
 |--------|---------|
 | `scripts/worktree-new.sh` | Provision a sparse-checkout agent worktree (excludes `holdout/`) |
 | `scripts/worktree-teardown.sh` | Remove worktree + branch |
+| `scripts/worktree-env.sh` | Shared optional setup/teardown hook runner for per-worktree environments |
 | `scripts/evaluate.sh` | Hybrid evaluation runner (traditional tests always, LLM gated) |
 | `scripts/evaluate-llm.sh` | Provider-agnostic LLM evaluation layer |
 | `scripts/evaluate-merge.js` | Aggregate results → structured JSON |
+| `scripts/format-results.js` | Convert common test output into `{ "passed": N, "failed": N }` |
+| `scripts/maintenance-report.js` | Report stale specs, stale worktrees, and repository invariant drift |
+| `scripts/observe.js` | Query LogQL, PromQL, and Chrome DevTools from agent workflows |
 | `scripts/validate-repo.js` | Enforce spec/holdout repository invariants locally and in CI |
 | `scripts/spec-new.sh` | Scaffold a new spec with validated name and correct frontmatter |
 | `scripts/spec-parse.js` | Parse/update spec frontmatter, find specs ready for dispatch |
@@ -67,6 +71,8 @@ The agent never sees `holdout/`. Not by convention — by the filesystem.
 | `auto-merge.yml` | Evaluation passes | Arms `gh pr merge --auto --squash` on task PRs |
 | `spec-dispatch.yml` | Push to `specs/**` | Creates GitHub Issue when spec status is `ready` |
 | `llm-evaluation.yml` | Nightly + manual | LLM qualitative check, opens issue on failure |
+| `toolkit-tests.yml` | PRs + push to main | Runs repository validation, Node tests, and Bats shell tests |
+| `maintenance.yml` | Weekly + manual | Runs recurring maintenance checks and opens/comments on an issue when findings exist |
 
 ### Directory structure
 
@@ -122,7 +128,7 @@ node --test 2>&1 | node scripts/format-results.js
 Validate spec/holdout invariants locally before pushing:
 
 ```bash
-node scripts/validate-repo.js
+npm run check
 ```
 
 This enforces the documented cross-reference rules mechanically:
@@ -132,6 +138,54 @@ This enforces the documented cross-reference rules mechanically:
 - every holdout directory is referenced by exactly one spec
 
 CI runs the same validator via `repo-invariants.yml` on PRs and pushes to `main`.
+
+### Ephemeral per-worktree environments
+
+`worktree-new.sh`, `worktree-teardown.sh`, and `evaluate.sh` support optional hooks for task-local environment setup. This lets a host project create throwaway databases, ports, containers, temp directories, credentials, or dependency caches per worktree without exposing holdout criteria to the generating agent.
+
+Default hook names:
+
+```bash
+scripts/worktree-env-setup.sh
+scripts/worktree-env-teardown.sh
+```
+
+Override paths with:
+
+```bash
+DARK_FACTORY_ENV_SETUP=/absolute/path/to/setup.sh
+DARK_FACTORY_ENV_TEARDOWN=/absolute/path/to/teardown.sh
+```
+
+Hooks must be executable. They receive both argv and environment variables:
+
+```bash
+scripts/worktree-env-setup.sh <task> <worktree> <env-dir> <phase>
+```
+
+Environment variables:
+- `DARK_FACTORY_ROOT` — repository root
+- `DARK_FACTORY_TASK` — task name
+- `DARK_FACTORY_WORKTREE` — worktree path
+- `DARK_FACTORY_ENV_DIR` — private env directory under `.worktrees/env/`
+- `DARK_FACTORY_PHASE` — `agent` for `worktree-new`/`worktree-teardown`, `eval` for `evaluate.sh`
+
+Example setup hook:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p "$DARK_FACTORY_ENV_DIR"
+printf 'PORT=%s\n' "3${RANDOM:0:3}" > "$DARK_FACTORY_ENV_DIR/env"
+```
+
+Example teardown hook:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+rm -rf "$DARK_FACTORY_ENV_DIR"
+```
 
 ### Auto-merge (Step 3)
 
@@ -150,6 +204,59 @@ Enable GitHub's native auto-merge so evaluation-passing PRs merge without human 
 ### LLM evaluation (optional)
 
 Set `LLM_API_KEY` as a repository secret. Override model with `LLM_MODEL` env var (default: `claude-haiku-4-5-20251001`). To use a different provider, set `LLM_BASE_URL` to any OpenAI-compatible endpoint.
+
+Set `LLM_CONTEXT_DIRS` to control which implementation directories are sent to the LLM evaluator. It defaults to `src .` and excludes `.git/`, `.worktrees/`, `node_modules/`, and `holdout/`.
+
+### Agent-accessible observability
+
+`scripts/observe.js` gives agents a stable JSON interface for the common runtime inspection surfaces they need during autonomous work.
+
+LogQL:
+
+```bash
+LOKI_BASE_URL=https://loki.example.com \
+LOKI_TOKEN=<token> \
+node scripts/observe.js logql --query '{app="api"} |= "error"' --limit 50
+```
+
+PromQL:
+
+```bash
+PROMETHEUS_BASE_URL=https://prometheus.example.com \
+PROMETHEUS_TOKEN=<token> \
+node scripts/observe.js promql --query 'up == 0'
+```
+
+Use `--timeout-ms` to bound LogQL, PromQL, Chrome target listing, and Chrome evaluation requests.
+
+Chrome DevTools target discovery:
+
+```bash
+CHROME_DEVTOOLS_URL=http://127.0.0.1:9222 \
+node scripts/observe.js chrome-list
+```
+
+Chrome Runtime evaluation:
+
+```bash
+node scripts/observe.js chrome-eval \
+  --base-url http://127.0.0.1:9222 \
+  --url-pattern localhost:3000 \
+  --expression 'document.title'
+```
+
+The script outputs normalized JSON only, making it safe for agents and CI steps to consume.
+
+### Recurring maintenance
+
+`scripts/maintenance-report.js` scans for invariant drift, ready specs that have not been dispatched, stale active specs, and stale worktrees.
+
+```bash
+npm run maintenance
+node scripts/maintenance-report.js --format json --stale-days 14
+```
+
+The weekly `maintenance.yml` workflow runs `npm run check`, generates a maintenance report, and opens or comments on a `maintenance` issue when findings exist.
 
 ---
 
@@ -192,6 +299,8 @@ mkdir -p specs/my-feature
 cat > specs/my-feature/spec.md << 'EOF'
 ---
 holdout: my-feature
+status: draft
+issue: ""
 ---
 # My Feature
 ## Intent
@@ -226,12 +335,12 @@ This toolkit embodies two axes from `agent-first-engineering`:
 
 This is a living toolkit. As the dark factory pattern evolves — spec infrastructure, auto-merge pipelines, mechanical enforcement, observability — new capabilities will land here.
 
-Current: **Step 4 of 7** — Mechanical enforcement for spec/holdout invariants complete.
+Current: **Step 6 of 6** — Recurring maintenance agents complete.
 
 Roadmap:
 - [x] Spec infrastructure (YAML frontmatter pipeline, spec-to-task orchestrator)
 - [x] Auto-merge pipeline (metrics-based merge gates)
 - [x] Mechanical enforcement layer (repo invariants for specs/holdout + CI gating)
-- [ ] Ephemeral per-worktree environments
-- [ ] Agent-accessible observability (LogQL, PromQL, Chrome DevTools)
-- [ ] Recurring maintenance agents (entropy management)
+- [x] Ephemeral per-worktree environments
+- [x] Agent-accessible observability (LogQL, PromQL, Chrome DevTools)
+- [x] Recurring maintenance agents (entropy management)

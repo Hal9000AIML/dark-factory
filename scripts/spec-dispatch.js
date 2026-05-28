@@ -25,9 +25,22 @@ if (!validation.valid) {
 const specs = findReadySpecs(specsDir);
 console.log(`Found ${specs.length} ready spec(s)`);
 
+function runGh(args) {
+  const result = spawnSync('gh', args, {
+    encoding: 'utf8',
+    shell: process.platform === 'win32',
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`gh ${args.join(' ')} failed: ${result.stderr}`);
+  return result.stdout.trim();
+}
+
 for (const spec of specs) {
   const content = readFileSync(spec.path, 'utf8');
   const taskName = spec.name;
+  if (!/^[a-z0-9-]+$/.test(taskName)) {
+    throw new Error(`invalid task name for dispatch: ${taskName}`);
+  }
 
   const issueBody = [
     `## Spec ready for implementation: \`${taskName}\``,
@@ -50,16 +63,27 @@ for (const spec of specs) {
   const tmpFile = join(tmpdir(), `spec-issue-${taskName}.md`);
   writeFileSync(tmpFile, issueBody);
 
-  const result = spawnSync(
-    'gh',
-    ['issue', 'create', '--title', `Implement: ${taskName}`, '--body-file', tmpFile],
-    { encoding: 'utf8' }
-  );
-  if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(`gh issue create failed: ${result.stderr}`);
-  const issueUrl = result.stdout.trim().split('\n').at(-1).trim();
+  const title = `Implement: ${taskName}`;
+  const existingIssue = runGh([
+    'issue',
+    'list',
+    '--state',
+    'open',
+    '--search',
+    `${title} in:title`,
+    '--json',
+    'url',
+    '--jq',
+    '.[0].url',
+  ]);
+  const issueUrl = existingIssue && existingIssue !== 'null'
+    ? existingIssue
+    : runGh(['issue', 'create', '--title', title, '--body-file', tmpFile])
+      .split('\n')
+      .at(-1)
+      .trim();
 
-  console.log(`Created issue: ${issueUrl}`);
+  console.log(`${existingIssue ? 'Using existing issue' : 'Created issue'}: ${issueUrl}`);
 
   const updated = updateSpecFrontmatter(content, {
     status: 'dispatched',

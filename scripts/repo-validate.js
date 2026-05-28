@@ -9,6 +9,7 @@ export const ALLOWED_SPEC_STATUSES = new Set([
   'in_progress',
   'complete',
 ]);
+const FEATURE_NAME_RE = /^[a-z0-9-]+$/;
 
 function isDirectory(path) {
   try {
@@ -27,7 +28,7 @@ function listChildDirectories(path) {
 }
 
 function hasFrontmatterBlock(content) {
-  return /^---\n[\s\S]*?\n---/.test(content);
+  return /^---\r?\n[\s\S]*?\r?\n---/.test(content);
 }
 
 function readSpecRecord(rootDir, featureName) {
@@ -59,6 +60,10 @@ function validateSpecRecord(record) {
   const { featureName, specPath, hasFrontmatter, frontmatter } = record;
   const holdoutName = frontmatter.holdout;
   const status = frontmatter.status;
+
+  if (!FEATURE_NAME_RE.test(featureName)) {
+    errors.push(`${specPath}: spec directory name '${featureName}' must be lowercase alphanumeric with hyphens only`);
+  }
 
   if (!hasFrontmatter) {
     errors.push(`${specPath}: missing YAML frontmatter`);
@@ -94,6 +99,10 @@ function validateHoldoutDirectory(rootDir, holdoutName, referenceCount) {
   const holdoutDir = join(rootDir, 'holdout', holdoutName);
   const scenariosPath = join(holdoutDir, 'scenarios.md');
   const testsPath = join(holdoutDir, 'tests');
+
+  if (!FEATURE_NAME_RE.test(holdoutName)) {
+    errors.push(`${holdoutDir}: holdout directory name '${holdoutName}' must be lowercase alphanumeric with hyphens only`);
+  }
 
   if (!existsSync(scenariosPath) && !isDirectory(testsPath)) {
     errors.push(`${holdoutDir}: must contain scenarios.md or tests/`);

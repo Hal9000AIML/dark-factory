@@ -1,0 +1,69 @@
+name: Dark Factory maintenance
+
+on:
+  schedule:
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  maintenance:
+    name: Run recurring maintenance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run toolkit checks
+        run: npm run check
+
+      - name: Generate maintenance reports
+        run: |
+          node scripts/maintenance-report.js --format json > maintenance-report.json
+          node scripts/maintenance-report.js --format markdown > maintenance-report.md
+
+      - name: Check for findings
+        id: findings
+        run: |
+          HAS_FINDINGS=$(node -e "const r=require('./maintenance-report.json'); console.log(r.has_findings ? 'true' : 'false')")
+          echo "has_findings=$HAS_FINDINGS" >> "$GITHUB_OUTPUT"
+
+      - name: Open maintenance issue
+        if: steps.findings.outputs.has_findings == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh label create maintenance \
+            --repo "${{ github.repository }}" \
+            --description "Recurring dark factory maintenance" \
+            --color "0969da" 2>/dev/null || true
+          existing=$(gh issue list \
+            --repo "${{ github.repository }}" \
+            --state open \
+            --label maintenance \
+            --search "Dark Factory maintenance report" \
+            --json number \
+            --jq '.[0].number')
+          if [ -n "$existing" ] && [ "$existing" != "null" ]; then
+            gh issue comment "$existing" \
+              --repo "${{ github.repository }}" \
+              --body-file maintenance-report.md
+          else
+            gh issue create \
+              --repo "${{ github.repository }}" \
+              --title "Dark Factory maintenance report" \
+              --label maintenance \
+              --body-file maintenance-report.md
+          fi

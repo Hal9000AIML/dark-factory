@@ -98,6 +98,19 @@ test('fails on invalid status', () => {
   assert.ok(result.errors.some(error => error.includes("invalid status 'queued'")));
 });
 
+test('fails on invalid spec directory name', () => {
+  const root = makeRepo();
+  writeSpec(root, 'Feature_A', {
+    holdout: 'Feature_A',
+    status: 'draft',
+    issue: '""',
+  });
+
+  const result = validateRepo(root);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(error => error.includes("spec directory name 'Feature_A'")));
+});
+
 test('fails on holdout mismatch', () => {
   const root = makeRepo();
   writeSpec(root, 'feature-a', {
@@ -146,6 +159,15 @@ test('fails when holdout is unreferenced', () => {
   const result = validateRepo(root);
   assert.equal(result.valid, false);
   assert.ok(result.errors.some(error => error.includes('is not referenced by any spec')));
+});
+
+test('fails on invalid holdout directory name', () => {
+  const root = makeRepo();
+  writeHoldout(root, 'Feature_A');
+
+  const result = validateRepo(root);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(error => error.includes("holdout directory name 'Feature_A'")));
 });
 
 test('fails when holdout is referenced by multiple specs', () => {

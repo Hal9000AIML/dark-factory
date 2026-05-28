@@ -40,13 +40,14 @@ The `<feature>` value must match the directory name under `holdout/`. Example:
 
 `evaluate.sh` runs `TEST_CMD` from inside the evaluation worktree via `pushd`. This means:
 
-- **TEST_CMD must be an absolute path** — relative paths silently break after `pushd`
+- commands in `PATH` work
+- paths relative to the repository root work because the evaluation worktree root is the working directory
 - The test script runs with the evaluation worktree as the working directory
 - `holdout/` is present in the evaluation worktree (full checkout)
 
 Example:
 ```bash
-TEST_CMD="/absolute/path/to/project/holdout/my-feature/tests/run.sh" \
+TEST_CMD="bash holdout/my-feature/tests/run.sh" \
   bash scripts/evaluate.sh my-feature
 ```
 

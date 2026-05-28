@@ -10,8 +10,17 @@ import {
   copyFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { platform, tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+
+const PATH_DELIMITER = platform() === 'win32' ? ';' : ':';
+
+function withPrependedPath(binDir) {
+  const env = { ...process.env };
+  const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH';
+  env[pathKey] = `${binDir}${PATH_DELIMITER}${env[pathKey] ?? ''}`;
+  return env;
+}
 
 function makeRepo() {
   const root = mkdtempSync(join(tmpdir(), 'dark-factory-dispatch-'));
@@ -46,10 +55,18 @@ function writeFakeGh(root, mode = 'success') {
   const binDir = join(root, 'bin');
   const logFile = join(root, 'gh.log');
   mkdirSync(binDir, { recursive: true });
-  const script = mode === 'success'
-    ? `#!/usr/bin/env bash\nprintf '%s\n' "$*" >> "${logFile}"\necho "https://github.com/example/repo/issues/123"\n`
-    : `#!/usr/bin/env bash\nprintf '%s\n' "$*" >> "${logFile}"\nexit 1\n`;
-  const ghPath = join(binDir, 'gh');
+
+  const isWindows = platform() === 'win32';
+  const ghPath = join(binDir, isWindows ? 'gh.cmd' : 'gh');
+  const escapedLogFile = logFile.replaceAll('\\', '\\\\');
+  const script = isWindows
+    ? mode === 'success'
+      ? `@echo off\r\necho %*>>"${logFile}"\r\necho %* | findstr /C:"issue list" >NUL\r\nif %ERRORLEVEL% EQU 0 exit /b 0\r\necho https://github.com/example/repo/issues/123\r\n`
+      : `@echo off\r\necho %*>>"${logFile}"\r\nexit /b 1\r\n`
+    : mode === 'success'
+      ? `#!/usr/bin/env bash\nprintf '%s\n' "$*" >> "${escapedLogFile}"\nif [[ "$*" == *"issue list"* ]]; then exit 0; fi\necho "https://github.com/example/repo/issues/123"\n`
+      : `#!/usr/bin/env bash\nprintf '%s\n' "$*" >> "${escapedLogFile}"\nexit 1\n`;
+
   writeFileSync(ghPath, script);
   chmodSync(ghPath, 0o755);
   return { binDir, logFile };
@@ -65,8 +82,7 @@ test('dispatch updates ready spec to dispatched on valid repo', () => {
     cwd: root,
     encoding: 'utf8',
     env: {
-      ...process.env,
-      PATH: `${binDir}:${process.env.PATH}`,
+      ...withPrependedPath(binDir),
       GH_TOKEN: 'fake-token',
     },
   });
@@ -87,8 +103,7 @@ test('dispatch fails before gh issue creation when repo invariants are invalid',
     cwd: root,
     encoding: 'utf8',
     env: {
-      ...process.env,
-      PATH: `${binDir}:${process.env.PATH}`,
+      ...withPrependedPath(binDir),
       GH_TOKEN: 'fake-token',
     },
   });

@@ -75,26 +75,44 @@ branch before CI runs evaluation.
 ```
 scripts/worktree-new.sh <task>       provision a new agent worktree
 scripts/worktree-teardown.sh <task>  remove worktree and branch
+scripts/worktree-env.sh              shared per-worktree environment hook runner
 scripts/evaluate.sh <task> [--llm]   run evaluation pipeline
 scripts/evaluate-llm.sh <task> <path> LLM evaluation layer
 scripts/evaluate-merge.js            aggregate results → JSON
+scripts/format-results.js            convert test output → JSON
+scripts/maintenance-report.js        report stale specs/worktrees and invariant drift
+scripts/observe.js                   query LogQL, PromQL, and Chrome DevTools
 ```
 
 Environment variables for `evaluate.sh`:
 - `EVAL_THRESHOLD` — pass rate 0–100, default 90
-- `TEST_CMD` — absolute path to test runner (required, must be absolute)
+- `EVAL_TIMEOUT_SEC` — traditional test timeout in seconds, default 600
+- `TEST_CMD` — test runner command; paths are resolved from the evaluation worktree root
 - `LLM_API_KEY` — required only with `--llm`
 - `LLM_MODEL` — default: `claude-haiku-4-5-20251001`
+- `LLM_CONTEXT_DIRS` — space-separated implementation dirs for LLM context, default `src .`
+
+Environment hooks:
+- Optional executable hooks live at `scripts/worktree-env-setup.sh` and `scripts/worktree-env-teardown.sh`
+- Override with `DARK_FACTORY_ENV_SETUP` and `DARK_FACTORY_ENV_TEARDOWN`
+- Hooks receive `<task> <worktree> <env-dir> <phase>` and the equivalent `DARK_FACTORY_*` environment variables
+- `phase` is `agent` for agent worktrees and `eval` for evaluation worktrees
+
+Observability:
+- `scripts/observe.js logql --query '<LogQL>'` uses `LOKI_BASE_URL`/`LOGQL_BASE_URL`
+- `scripts/observe.js promql --query '<PromQL>'` uses `PROMETHEUS_BASE_URL`/`PROMQL_BASE_URL`
+- `scripts/observe.js chrome-list` and `chrome-eval` use `CHROME_DEVTOOLS_URL`
+
+Maintenance:
+- `npm run maintenance` prints a markdown report
+- `.github/workflows/maintenance.yml` runs weekly and opens/comments on a maintenance issue when findings exist
 
 ---
 
 ## Running the test suite
 
 ```bash
-bats tests/scripts/worktree-new.bats
-bats tests/scripts/worktree-teardown.bats
-node --test tests/scripts/evaluate-merge.test.js
-bats tests/scripts/evaluate.bats
+npm run check
 ```
 
 All suites must pass before opening a PR.
@@ -105,7 +123,7 @@ All suites must pass before opening a PR.
 
 - Do not modify `holdout/` — it is managed by humans, not agents
 - Do not modify `.github/workflows/` without an explicit spec authorizing it
-- `TEST_CMD` must be an absolute path — see `holdout/README.md`
+- `TEST_CMD` must output JSON shaped as `{ "passed": N, "failed": N }`
 - Commits must follow conventional format: `feat:`, `fix:`, `ci:`, `docs:`, `chore:`
 
 ---

@@ -1,4 +1,23 @@
 {
+  "name": "dark-factory",
+  "version": "0.1.0",
+  "private": true,
   "type": "module",
-  "description": "Validation isolation CI scripts — Node.js ESM utilities for evaluate-merge.js"
+  "description": "Validation isolation CI scripts — Node.js ESM utilities for autonomous agent workflows",
+  "scripts": {
+    "validate": "node scripts/validate-repo.js",
+    "test": "node --test tests/scripts/*.test.js",
+    "test:bats": "bash node_modules/bats/bin/bats tests/scripts/*.bats",
+    "maintenance": "node scripts/maintenance-report.js --format markdown",
+    "check": "npm run validate && npm test && npm run test:bats"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "bats": "^1.13.0"
+  },
+  "dependencies": {
+    "ws": "^8.21.0"
+  }
 }

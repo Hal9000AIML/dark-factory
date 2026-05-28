@@ -3,7 +3,7 @@
 // Usage: node scripts/evaluate-merge.js --task NAME --traditional '{"passed":9,"failed":1}' --llm '{}' --threshold 90 --out results.json
 
 import { parseArgs } from 'node:util';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -56,13 +56,23 @@ if (isMain) {
     options: {
       task:        { type: 'string' },
       traditional: { type: 'string', default: '{}' },
+      'traditional-file': { type: 'string' },
       llm:         { type: 'string', default: '{}' },
+      'llm-file':  { type: 'string' },
       threshold:   { type: 'string', default: '90' },
       out:         { type: 'string' },
     },
   });
 
-  const result = mergeResults(values);
+  const result = mergeResults({
+    ...values,
+    traditional: values['traditional-file']
+      ? readFileSync(values['traditional-file'], 'utf8')
+      : values.traditional,
+    llm: values['llm-file']
+      ? readFileSync(values['llm-file'], 'utf8')
+      : values.llm,
+  });
   const json = JSON.stringify(result, null, 2);
 
   if (values.out) {

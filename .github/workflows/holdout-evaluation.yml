@@ -36,9 +36,9 @@ jobs:
       - name: Run evaluation
         env:
           EVAL_THRESHOLD: '90'
-          # TEST_CMD must be set to the absolute path of your test runner script.
+          # TEST_CMD must be set to a command that outputs {"passed":N,"failed":N}.
           # Configure this as a repository variable (vars.TEST_CMD) or hardcode here.
-          # Example: TEST_CMD: '/path/to/holdout/${{ steps.task.outputs.name }}/tests/run.sh'
+          # Example: TEST_CMD: 'node holdout/${{ steps.task.outputs.name }}/tests/run.js'
           # Without TEST_CMD, evaluate.sh falls back to 'npm test' which will likely fail.
           TEST_CMD: ${{ vars.TEST_CMD }}
         run: bash scripts/evaluate.sh ${{ steps.task.outputs.name }}

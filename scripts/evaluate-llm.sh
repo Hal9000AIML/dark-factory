@@ -7,6 +7,7 @@ set -euo pipefail
 #   LLM_API_KEY    — required
 #   LLM_BASE_URL   — default: https://api.anthropic.com/v1/messages
 #   LLM_MODEL      — default: claude-haiku-4-5-20251001
+#   LLM_CONTEXT_DIRS — space-separated implementation dirs, default: src .
 #
 # Output: JSON { "passed": N, "failed": N, "verdicts": [...] }
 # If no scenarios.md found, outputs {} and exits 0 (no LLM gate applied)
@@ -34,11 +35,25 @@ fi
 SCENARIOS_CONTENT=$(cat "$SCENARIOS")
 
 # Gather implementation context: up to 20KB of source files
-IMPL_FILES=$(find "$EVAL_WORKTREE/src" \
-  \( -name "*.ts" -o -name "*.js" -o -name "*.py" -o -name "*.go" -o -name "*.rs" \) \
-  ! -path "*/node_modules/*" \
-  ! -path "*/.worktrees/*" \
-  2>/dev/null | head -20)
+IMPL_FILES=""
+read -ra CONTEXT_DIRS <<< "${LLM_CONTEXT_DIRS:-src .}"
+for dir in "${CONTEXT_DIRS[@]}"; do
+  CONTEXT_PATH="$EVAL_WORKTREE/$dir"
+  if [ ! -d "$CONTEXT_PATH" ]; then
+    continue
+  fi
+  FOUND=$(find "$CONTEXT_PATH" \
+    \( -name "*.ts" -o -name "*.js" -o -name "*.py" -o -name "*.go" -o -name "*.rs" \) \
+    ! -path "*/node_modules/*" \
+    ! -path "*/.git/*" \
+    ! -path "*/.worktrees/*" \
+    ! -path "*/holdout/*" \
+    2>/dev/null | head -20)
+  if [ -n "$FOUND" ]; then
+    IMPL_FILES="$IMPL_FILES"$'\n'"$FOUND"
+  fi
+done
+IMPL_FILES=$(printf '%s\n' "$IMPL_FILES" | sed '/^$/d' | awk '!seen[$0]++' | head -20)
 
 IMPL_CONTEXT=""
 if [ -n "$IMPL_FILES" ]; then
@@ -62,7 +77,7 @@ SCENARIOS:
 $SCENARIOS_CONTENT
 
 IMPLEMENTATION:
-${IMPL_CONTEXT:-No source files found in src/}"
+${IMPL_CONTEXT:-No source files found in configured context dirs.}"
 
 RESPONSE=$(curl -sf \
   "${LLM_BASE_URL:-https://api.anthropic.com/v1/messages}" \
