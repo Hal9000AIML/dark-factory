@@ -105,6 +105,26 @@ gh repo create myproject --template michaellaws/dark-factory --public
 
 Copy `scripts/`, `.github/workflows/`, `holdout/`, `specs/` into your project. Add `.worktrees/` to `.gitignore`.
 
+### Host requirements
+
+Local development and CI require:
+
+- Node.js 20+
+- Git with worktree and sparse-checkout support
+- Bash for the shell entrypoints and Bats tests
+- GitHub CLI (`gh`) for spec dispatch and auto-merge workflows
+- `curl` for optional LLM evaluation
+
+The LLM evaluator does not require `jq`; it uses Node for JSON construction and parsing. `npm run check` runs on Ubuntu, macOS, and Windows GitHub runners through `toolkit-tests.yml`.
+
+Useful local commands:
+
+```bash
+npm run test:fast   # repository validation + Node tests
+npm run test:bats   # shell/worktree integration tests with Bats plan verification
+npm run check       # full local gate
+```
+
 ### Configuration
 
 Set `vars.TEST_CMD` as a GitHub repository variable pointing to your test runner:
@@ -206,6 +226,8 @@ Enable GitHub's native auto-merge so evaluation-passing PRs merge without human 
 Set `LLM_API_KEY` as a repository secret. Override model with `LLM_MODEL` env var (default: `claude-haiku-4-5-20251001`). To use a different provider, set `LLM_BASE_URL` to any OpenAI-compatible endpoint.
 
 Set `LLM_CONTEXT_DIRS` to control which implementation directories are sent to the LLM evaluator. It defaults to `src .` and excludes `.git/`, `.worktrees/`, `node_modules/`, and `holdout/`.
+
+Set `LLM_TIMEOUT_SEC` to cap the provider request duration (default: 120 seconds). The evaluator retries transient curl failures twice.
 
 ### Agent-accessible observability
 

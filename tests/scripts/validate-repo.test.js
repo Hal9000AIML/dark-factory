@@ -85,6 +85,19 @@ test('fails when required frontmatter keys are missing', () => {
   assert.ok(result.errors.some(error => error.includes("missing required frontmatter key 'issue'")));
 });
 
+test('fails when frontmatter uses unsupported YAML shapes', () => {
+  const root = makeRepo();
+  writeSpec(root, 'feature-a', {
+    holdout: '[feature-a]',
+    status: 'draft',
+    issue: '""',
+  });
+
+  const result = validateRepo(root);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(error => error.includes('invalid frontmatter')));
+});
+
 test('fails on invalid status', () => {
   const root = makeRepo();
   writeSpec(root, 'feature-a', {

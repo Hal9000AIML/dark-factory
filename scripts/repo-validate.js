@@ -46,13 +46,24 @@ function readSpecRecord(rootDir, featureName) {
     };
   }
 
-  return {
-    featureName,
-    specPath,
-    exists: true,
-    hasFrontmatter: hasFrontmatterBlock(content),
-    frontmatter: parseSpecFrontmatter(content),
-  };
+  try {
+    return {
+      featureName,
+      specPath,
+      exists: true,
+      hasFrontmatter: hasFrontmatterBlock(content),
+      frontmatter: parseSpecFrontmatter(content),
+    };
+  } catch (error) {
+    return {
+      featureName,
+      specPath,
+      exists: true,
+      hasFrontmatter: hasFrontmatterBlock(content),
+      frontmatter: {},
+      parseError: error.message,
+    };
+  }
 }
 
 function validateSpecRecord(record) {
@@ -67,6 +78,11 @@ function validateSpecRecord(record) {
 
   if (!hasFrontmatter) {
     errors.push(`${specPath}: missing YAML frontmatter`);
+    return errors;
+  }
+
+  if (record.parseError) {
+    errors.push(`${specPath}: invalid frontmatter (${record.parseError})`);
     return errors;
   }
 

@@ -24,6 +24,7 @@ TESTEOF
     chmod +x "$TEST_REPO/scripts/$f"
   done
   cp "$BATS_TEST_DIRNAME/../../scripts/worktree-env.sh" "$TEST_REPO/scripts/"
+  cp "$BATS_TEST_DIRNAME/../../scripts/run-command.js" "$TEST_REPO/scripts/"
   cp "$BATS_TEST_DIRNAME/../../scripts/evaluate-merge.js" "$TEST_REPO/scripts/"
 
   git -C "$TEST_REPO" add .

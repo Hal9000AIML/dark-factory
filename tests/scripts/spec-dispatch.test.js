@@ -62,9 +62,13 @@ function writeFakeGh(root, mode = 'success') {
   const script = isWindows
     ? mode === 'success'
       ? `@echo off\r\necho %*>>"${logFile}"\r\necho %* | findstr /C:"issue list" >NUL\r\nif %ERRORLEVEL% EQU 0 exit /b 0\r\necho https://github.com/example/repo/issues/123\r\n`
+      : mode === 'existing'
+        ? `@echo off\r\necho %*>>"${logFile}"\r\necho %* | findstr /C:"issue list" >NUL\r\nif %ERRORLEVEL% EQU 0 echo https://github.com/example/repo/issues/456\r\nif %ERRORLEVEL% EQU 0 exit /b 0\r\necho should-not-create\r\n`
       : `@echo off\r\necho %*>>"${logFile}"\r\nexit /b 1\r\n`
     : mode === 'success'
       ? `#!/usr/bin/env bash\nprintf '%s\n' "$*" >> "${escapedLogFile}"\nif [[ "$*" == *"issue list"* ]]; then exit 0; fi\necho "https://github.com/example/repo/issues/123"\n`
+      : mode === 'existing'
+        ? `#!/usr/bin/env bash\nprintf '%s\n' "$*" >> "${escapedLogFile}"\nif [[ "$*" == *"issue list"* ]]; then echo "https://github.com/example/repo/issues/456"; exit 0; fi\necho "should-not-create"\n`
       : `#!/usr/bin/env bash\nprintf '%s\n' "$*" >> "${escapedLogFile}"\nexit 1\n`;
 
   writeFileSync(ghPath, script);
@@ -92,6 +96,29 @@ test('dispatch updates ready spec to dispatched on valid repo', () => {
   const updatedSpec = readFileSync(join(root, 'specs', 'feature-a', 'spec.md'), 'utf8');
   assert.match(updatedSpec, /status: dispatched/);
   assert.match(updatedSpec, /issue: "https:\/\/github.com\/example\/repo\/issues\/123"/);
+});
+
+test('dispatch reuses an existing open issue instead of creating a duplicate', () => {
+  const root = makeRepo();
+  writeSpec(root, 'feature-a', { holdout: 'feature-a', status: 'ready' });
+  writeHoldout(root, 'feature-a');
+  const { binDir, logFile } = writeFakeGh(root, 'existing');
+
+  const result = spawnSync('node', ['scripts/spec-dispatch.js'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: {
+      ...withPrependedPath(binDir),
+      GH_TOKEN: 'fake-token',
+    },
+  });
+
+  assert.equal(result.status, 0);
+  const log = readFileSync(logFile, 'utf8');
+  assert.match(log, /issue list/);
+  assert.doesNotMatch(log, /issue create/);
+  const updatedSpec = readFileSync(join(root, 'specs', 'feature-a', 'spec.md'), 'utf8');
+  assert.match(updatedSpec, /issue: "https:\/\/github.com\/example\/repo\/issues\/456"/);
 });
 
 test('dispatch fails before gh issue creation when repo invariants are invalid', () => {

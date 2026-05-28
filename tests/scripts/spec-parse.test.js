@@ -25,6 +25,20 @@ test('strips double quotes from values', () => {
   assert.equal(fm.issue, 'https://github.com/org/repo/issues/1');
 });
 
+test('parses single-quoted values', () => {
+  const content = `---\nissue: 'https://github.com/org/repo/issues/1'\n---\n`;
+  const fm = parseSpecFrontmatter(content);
+  assert.equal(fm.issue, 'https://github.com/org/repo/issues/1');
+});
+
+test('throws on unsupported nested YAML values', () => {
+  const content = `---\nholdout: [one, two]\n---\n`;
+  assert.throws(
+    () => parseSpecFrontmatter(content),
+    /nested or multiline YAML/
+  );
+});
+
 test('returns empty object when no frontmatter present', () => {
   const content = '# Just a heading\nNo frontmatter here.';
   const fm = parseSpecFrontmatter(content);

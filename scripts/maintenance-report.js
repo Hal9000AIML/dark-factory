@@ -23,7 +23,7 @@ function listDirectories(path) {
   }
 }
 
-function lastTouchedDate(rootDir, path) {
+function lastTouchedDate(rootDir, path, warnings) {
   try {
     const output = execFileSync(
       'git',
@@ -34,11 +34,12 @@ function lastTouchedDate(rootDir, path) {
   } catch {
     // Fall back for temporary non-git fixtures and untracked runtime paths.
   }
+  warnings.push(`${path}: using filesystem mtime for staleness because git history was unavailable`);
   return statSync(path).mtime;
 }
 
-function ageDays(rootDir, path, now) {
-  const touched = lastTouchedDate(rootDir, path);
+function ageDays(rootDir, path, now, warnings) {
+  const touched = lastTouchedDate(rootDir, path, warnings);
   return Math.floor((now.getTime() - touched.getTime()) / 86400000);
 }
 
@@ -53,6 +54,7 @@ function countByStatus(specs) {
 
 export function buildMaintenanceReport({ rootDir, now = new Date(), staleDays = 14 } = {}) {
   const validation = validateRepo(rootDir);
+  const warnings = [...validation.warnings];
   const specs = listDirectories(join(rootDir, 'specs'))
     .map(name => {
       const path = join(rootDir, 'specs', name, 'spec.md');
@@ -62,7 +64,7 @@ export function buildMaintenanceReport({ rootDir, now = new Date(), staleDays = 
           name,
           path,
           frontmatter: parseSpecFrontmatter(content),
-          age_days: ageDays(rootDir, path, now),
+          age_days: ageDays(rootDir, path, now, warnings),
         };
       } catch {
         return {
@@ -96,7 +98,7 @@ export function buildMaintenanceReport({ rootDir, now = new Date(), staleDays = 
       .map(name => ({
         name,
         path: join(worktreeRoot, name),
-        age_days: ageDays(rootDir, join(worktreeRoot, name), now),
+        age_days: ageDays(rootDir, join(worktreeRoot, name), now, warnings),
       }))
     : [];
   const staleWorktrees = worktrees.filter(worktree => worktree.age_days >= staleDays);
@@ -120,7 +122,7 @@ export function buildMaintenanceReport({ rootDir, now = new Date(), staleDays = 
     stale_days: staleDays,
     repo_valid: validation.valid,
     errors: validation.errors,
-    warnings: validation.warnings,
+    warnings,
     specs: {
       total: specs.length,
       by_status: countByStatus(specs),
@@ -170,6 +172,15 @@ export function formatMaintenanceMarkdown(report) {
     }
     for (const worktree of report.worktrees.stale) {
       lines.push(`- Stale worktree: ${worktree.name} (${worktree.age_days} days)`);
+    }
+  }
+
+  lines.push('', '## Warnings', '');
+  if (report.warnings.length === 0) {
+    lines.push('No warnings.');
+  } else {
+    for (const warning of report.warnings) {
+      lines.push(`- ${warning}`);
     }
   }
 

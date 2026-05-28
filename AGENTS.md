@@ -91,6 +91,7 @@ Environment variables for `evaluate.sh`:
 - `LLM_API_KEY` — required only with `--llm`
 - `LLM_MODEL` — default: `claude-haiku-4-5-20251001`
 - `LLM_CONTEXT_DIRS` — space-separated implementation dirs for LLM context, default `src .`
+- `LLM_TIMEOUT_SEC` — LLM provider request timeout in seconds, default 120
 
 Environment hooks:
 - Optional executable hooks live at `scripts/worktree-env-setup.sh` and `scripts/worktree-env-teardown.sh`
@@ -114,6 +115,8 @@ Maintenance:
 ```bash
 npm run check
 ```
+
+Use `npm run test:fast` for the fast validation and Node test loop. `npm run test:bats` runs the slower shell/worktree integration suite through a wrapper that fails on Bats plan mismatches.
 
 All suites must pass before opening a PR.
 

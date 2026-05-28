@@ -7,9 +7,10 @@
   "scripts": {
     "validate": "node scripts/validate-repo.js",
     "test": "node --test tests/scripts/*.test.js",
-    "test:bats": "bash node_modules/bats/bin/bats tests/scripts/*.bats",
+    "test:fast": "npm run validate && npm test",
+    "test:bats": "node scripts/run-bats.js tests/scripts/*.bats",
     "maintenance": "node scripts/maintenance-report.js --format markdown",
-    "check": "npm run validate && npm test && npm run test:bats"
+    "check": "npm run test:fast && npm run test:bats"
   },
   "engines": {
     "node": ">=20"

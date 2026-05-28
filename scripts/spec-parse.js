@@ -3,6 +3,27 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---/;
+const FRONTMATTER_KEY_RE = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+
+function parseScalar(value, key) {
+  const trimmed = value.trim();
+  if (trimmed.startsWith('[') || trimmed.startsWith('{') || trimmed.startsWith('|') || trimmed.startsWith('>')) {
+    throw new Error(`Unsupported frontmatter value for '${key}': nested or multiline YAML is not supported`);
+  }
+  if (trimmed.startsWith('"')) {
+    if (!trimmed.endsWith('"') || trimmed.length === 1) {
+      throw new Error(`Invalid quoted frontmatter value for '${key}'`);
+    }
+    return JSON.parse(trimmed);
+  }
+  if (trimmed.startsWith("'")) {
+    if (!trimmed.endsWith("'") || trimmed.length === 1) {
+      throw new Error(`Invalid quoted frontmatter value for '${key}'`);
+    }
+    return trimmed.slice(1, -1).replace(/''/g, "'");
+  }
+  return trimmed;
+}
 
 /**
  * Parse YAML frontmatter from a spec.md content string.
@@ -18,8 +39,10 @@ export function parseSpecFrontmatter(content) {
     const colonIdx = line.indexOf(':');
     if (colonIdx === -1) continue;
     const key = line.slice(0, colonIdx).trim();
-    const value = line.slice(colonIdx + 1).trim().replace(/^"(.*)"$/, '$1');
-    frontmatter[key] = value;
+    if (!FRONTMATTER_KEY_RE.test(key)) {
+      throw new Error(`Invalid frontmatter key '${key}'`);
+    }
+    frontmatter[key] = parseScalar(line.slice(colonIdx + 1), key);
   }
   return frontmatter;
 }

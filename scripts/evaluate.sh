@@ -75,24 +75,17 @@ dark_factory_run_env_hook "$ROOT" setup "$TASK" "$EVAL_WORKTREE" eval
 # Layer 1: traditional tests (always runs)
 # TEST_CMD must output JSON: { "passed": N, "failed": N }
 TEST_CMD_BIN="${TEST_CMD:-npm test}"
-TIMEOUT_CMD=()
-if command -v timeout >/dev/null 2>&1; then
-  TIMEOUT_CMD=(timeout "$TIMEOUT_SEC")
-else
-  echo "Warning: timeout command not found — TEST_CMD will run without a wall-clock limit" >&2
-fi
 
-pushd "$EVAL_WORKTREE" > /dev/null
-read -ra TEST_CMD_ARR <<< "$TEST_CMD_BIN"
 TEST_STATUS=0
-TEST_OUTPUT=$("${TIMEOUT_CMD[@]}" "${TEST_CMD_ARR[@]}" 2>&1) || TEST_STATUS=$?
-popd > /dev/null
+"$NODE_BIN" "$(node_path "$ROOT/scripts/run-command.js")" \
+  --command "$TEST_CMD_BIN" \
+  --cwd "$(node_path "$EVAL_WORKTREE")" \
+  --out "$(node_path "$TRADITIONAL_JSON")" \
+  --timeout-sec "$TIMEOUT_SEC" || TEST_STATUS=$?
 
 if [ "$TEST_STATUS" -eq 124 ] || [ "$TEST_STATUS" -eq 137 ]; then
   echo "Warning: TEST_CMD timed out after ${TIMEOUT_SEC}s — treating as total failure" >&2
   printf '%s\n' "{\"passed\":0,\"failed\":1,\"error\":\"timeout\",\"timeout_sec\":$TIMEOUT_SEC}" > "$TRADITIONAL_JSON"
-else
-  printf '%s' "$TEST_OUTPUT" > "$TRADITIONAL_JSON"
 fi
 
 # Validate TEST_OUTPUT is parseable JSON; fall back to failure shape
