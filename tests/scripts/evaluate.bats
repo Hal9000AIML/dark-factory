@@ -42,26 +42,26 @@ teardown() {
 }
 
 @test "creates results JSON at .worktrees/results-<task>.json" {
-  TEST_CMD="$TEST_REPO/holdout/feature-a/tests/run.sh" \
+  TEST_CMD="bash $TEST_REPO/holdout/feature-a/tests/run.sh" \
     bash scripts/evaluate.sh feature-a
   [ -f ".worktrees/results-feature-a.json" ]
 }
 
 @test "results JSON contains merge_eligible boolean" {
-  TEST_CMD="$TEST_REPO/holdout/feature-a/tests/run.sh" \
+  TEST_CMD="bash $TEST_REPO/holdout/feature-a/tests/run.sh" \
     bash scripts/evaluate.sh feature-a
   TYPE=$("$NODE_BIN" -e "const r=JSON.parse(require('fs').readFileSync('.worktrees/results-feature-a.json','utf8')); console.log(typeof r.merge_eligible)")
   [ "$TYPE" = "boolean" ]
 }
 
 @test "exits 0 when merge eligible" {
-  run env TEST_CMD="$TEST_REPO/holdout/feature-a/tests/run.sh" \
+  run env TEST_CMD="bash $TEST_REPO/holdout/feature-a/tests/run.sh" \
     bash scripts/evaluate.sh feature-a
   [ "$status" -eq 0 ]
 }
 
 @test "evaluation worktree is cleaned up after run" {
-  TEST_CMD="$TEST_REPO/holdout/feature-a/tests/run.sh" \
+  TEST_CMD="bash $TEST_REPO/holdout/feature-a/tests/run.sh" \
     bash scripts/evaluate.sh feature-a
   [ ! -d ".worktrees/eval-feature-a" ]
 }
@@ -81,7 +81,7 @@ rm -rf "$DARK_FACTORY_ENV_DIR"
 EOF
   chmod +x scripts/worktree-env-setup.sh scripts/worktree-env-teardown.sh
 
-  TEST_CMD="$TEST_REPO/holdout/feature-a/tests/run.sh" \
+  TEST_CMD="bash $TEST_REPO/holdout/feature-a/tests/run.sh" \
     bash scripts/evaluate.sh feature-a
 
   grep -q "feature-a|$TEST_ROOT/.worktrees/eval-feature-a|$TEST_ROOT/.worktrees/env/eval-feature-a|eval" eval-setup.log
@@ -99,7 +99,7 @@ EOF
   chmod +x "$TEST_REPO/holdout/feature-a/tests/run.sh"
   git -C "$TEST_REPO" add . && git -C "$TEST_REPO" commit -m "update test"
 
-  run env TEST_CMD="$TEST_REPO/holdout/feature-a/tests/run.sh" \
+  run env TEST_CMD="bash $TEST_REPO/holdout/feature-a/tests/run.sh" \
     EVAL_THRESHOLD=90 \
     bash scripts/evaluate.sh feature-a
   [ "$status" -eq 1 ]
@@ -115,7 +115,7 @@ EOF
   chmod +x "$TEST_REPO/holdout/feature-a/tests/run.sh"
   git -C "$TEST_REPO" add . && git -C "$TEST_REPO" commit -m "slow test"
 
-  run env TEST_CMD="$TEST_REPO/holdout/feature-a/tests/run.sh" \
+  run env TEST_CMD="bash $TEST_REPO/holdout/feature-a/tests/run.sh" \
     EVAL_TIMEOUT_SEC=1 \
     bash scripts/evaluate.sh feature-a
 

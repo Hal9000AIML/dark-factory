@@ -18,9 +18,14 @@ if (!values.command) {
 }
 
 const timeoutMs = Number(values['timeout-sec']) * 1000;
+const useBash = process.platform === 'win32' && (
+  /^\\\\/.test(values.cwd ?? '') ||
+  /^bash(\s|$)/.test(values.command) ||
+  /^\//.test(values.command)
+);
 const child = spawn(values.command, {
   cwd: values.cwd,
-  shell: process.platform === 'win32' ? 'bash.exe' : true,
+  shell: useBash ? 'bash.exe' : true,
   windowsHide: true,
 });
 

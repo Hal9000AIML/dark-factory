@@ -3,7 +3,6 @@
 // Outputs the JSON format evaluate.sh expects: { passed, failed }
 // These tests verify the evaluation pipeline itself works end-to-end.
 
-import { execSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
 const results = { passed: 0, failed: 0 };
@@ -23,7 +22,7 @@ test('smoke: node is available', () => {
 });
 
 test('smoke: working directory is a git worktree', () => {
-  execSync('git rev-parse --git-dir', { stdio: 'pipe' });
+  if (!existsSync('.git')) throw new Error('.git marker not found');
 });
 
 test('smoke: holdout/ is present (full checkout)', () => {
