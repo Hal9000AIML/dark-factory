@@ -123,3 +123,10 @@ EOF
   [ -f ".worktrees/results-feature-a.json" ]
   grep -q '"merge_eligible": false' ".worktrees/results-feature-a.json"
 }
+
+@test "fails clearly when task branch is missing" {
+  run bash scripts/evaluate.sh missing-feature
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"task/missing-feature branch not found"* ]]
+  [ ! -d ".worktrees/eval-missing-feature" ]
+}

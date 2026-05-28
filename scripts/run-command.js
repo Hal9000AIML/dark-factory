@@ -17,14 +17,33 @@ if (!values.command) {
   process.exit(2);
 }
 
+function normalizeWindowsCwd(cwd) {
+  if (process.platform !== 'win32' || !cwd) return cwd;
+
+  const wslMatch = cwd.match(/^\/mnt\/([a-zA-Z])(?:\/(.*))?$/);
+  if (wslMatch) {
+    const [, drive, rest = ''] = wslMatch;
+    return `${drive.toUpperCase()}:\\${rest.replaceAll('/', '\\')}`;
+  }
+
+  const gitBashMatch = cwd.match(/^\/([a-zA-Z])(?:\/(.*))?$/);
+  if (gitBashMatch) {
+    const [, drive, rest = ''] = gitBashMatch;
+    return `${drive.toUpperCase()}:\\${rest.replaceAll('/', '\\')}`;
+  }
+
+  return cwd;
+}
+
 const timeoutMs = Number(values['timeout-sec']) * 1000;
+const cwd = normalizeWindowsCwd(values.cwd);
 const useBash = process.platform === 'win32' && (
-  /^\\\\/.test(values.cwd ?? '') ||
+  /^\\\\/.test(cwd ?? '') ||
   /^bash(\s|$)/.test(values.command) ||
   /^\//.test(values.command)
 );
 const child = spawn(values.command, {
-  cwd: values.cwd,
+  cwd,
   shell: useBash ? 'bash.exe' : true,
   windowsHide: true,
 });
@@ -41,6 +60,18 @@ const timer = setTimeout(() => {
 for (const stream of [child.stdout, child.stderr]) {
   stream.on('data', chunk => chunks.push(Buffer.from(chunk)));
 }
+
+child.on('error', error => {
+  clearTimeout(timer);
+  chunks.push(Buffer.from(`${error.stack ?? error.message}\n`));
+  const output = Buffer.concat(chunks).toString('utf8');
+  if (values.out) {
+    writeFileSync(values.out, output);
+  } else {
+    process.stdout.write(output);
+  }
+  process.exit(1);
+});
 
 child.on('close', code => {
   clearTimeout(timer);

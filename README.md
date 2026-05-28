@@ -50,6 +50,7 @@ The agent never sees `holdout/`. Not by convention — by the filesystem.
 | `scripts/worktree-new.sh` | Provision a sparse-checkout agent worktree (excludes `holdout/`) |
 | `scripts/worktree-teardown.sh` | Remove worktree + branch |
 | `scripts/worktree-env.sh` | Shared optional setup/teardown hook runner for per-worktree environments |
+| `scripts/smoke.js` | Run the built-in holdout isolation + evaluation smoke workflow |
 | `scripts/evaluate.sh` | Hybrid evaluation runner (traditional tests always, LLM gated) |
 | `scripts/evaluate-llm.sh` | Provider-agnostic LLM evaluation layer |
 | `scripts/evaluate-merge.js` | Aggregate results → structured JSON |
@@ -122,6 +123,7 @@ Useful local commands:
 ```bash
 npm run test:fast   # repository validation + Node tests
 npm run test:bats   # shell/worktree integration tests with Bats plan verification
+npm run smoke       # end-to-end holdout isolation + evaluation smoke test
 npm run check       # full local gate
 ```
 

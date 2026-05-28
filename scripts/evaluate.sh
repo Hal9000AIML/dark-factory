@@ -29,6 +29,13 @@ TRADITIONAL_JSON="$ROOT/.worktrees/traditional-$TASK.json"
 LLM_JSON="$ROOT/.worktrees/llm-$TASK.json"
 source "$ROOT/scripts/worktree-env.sh"
 
+if ! git show-ref --verify --quiet "refs/heads/task/$TASK"; then
+  echo "Error: task/$TASK branch not found. Run scripts/worktree-new.sh $TASK before evaluating." >&2
+  exit 1
+fi
+
+mkdir -p "$ROOT/.worktrees"
+
 if [ -z "${NODE_BIN:-}" ]; then
   if command -v node >/dev/null 2>&1; then
     NODE_BIN="node"
